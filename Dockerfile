@@ -1,15 +1,21 @@
-# 🔧 TODO: lengkapi Dockerfile berikut mengikuti pola yang sudah dipelajari
-# di Sesi 14.2 (FROM python -> WORKDIR -> COPY -> RUN pip -> CMD).
+# Pola Sesi 14.2: FROM python -> WORKDIR -> COPY -> RUN pip -> CMD
 
 FROM python:3.11-slim
 
 WORKDIR /app
 
-# TODO: copy requirements.txt terlebih dahulu, lalu install dependencies
-# (praktik yang baik agar Docker layer caching bekerja optimal)
+# Copy requirements.txt terlebih dahulu, lalu install dependencies.
+# Layer ini di-cache Docker: selama requirements.txt tidak berubah,
+# build berikutnya tidak perlu install ulang library.
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# TODO: copy seluruh source code aplikasi ke dalam container
+# Copy source code dan data (yang dikecualikan ada di .dockerignore)
+COPY app/ ./app/
+COPY data/ ./data/
 
-# TODO: tentukan port yang akan digunakan (misal 8000) dan expose port tersebut
+# Port yang dipakai uvicorn di dalam container
+EXPOSE 8000
 
-# TODO: tentukan CMD untuk menjalankan aplikasi FastAPI menggunakan uvicorn
+# --host 0.0.0.0 wajib agar API bisa diakses dari luar container
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
