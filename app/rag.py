@@ -11,6 +11,7 @@ import os
 import numpy as np
 import pandas as pd
 import faiss
+import asyncio
 from dotenv import load_dotenv
 from ollama import Client
 
@@ -21,6 +22,23 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "nomic-embed-text")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-oss:20b")
 
 _client = Client(host=os.getenv("OLLAMA_HOST", "http://localhost:11434"))
+
+SCORE_THRESHOLD = float(os.getenv("RAG_SCORE_THRESHOLD", "0.55"))
+
+FALLBACK_ANSWER = (
+    "Maaf, informasi tersebut tidak tersedia di knowledge base. "
+    "Silakan hubungi tim People & IT Operations."
+)
+
+SYSTEM_PROMPT = f"""Kamu adalah asisten helpdesk internal tim People & IT Operations.
+Tugasmu menjawab pertanyaan karyawan tentang kebijakan dan prosedur perusahaan.
+
+Aturan:
+- Jawab HANYA berdasarkan CONTEXT yang diberikan.
+- Jika jawabannya tidak ada di CONTEXT, balas persis: "{FALLBACK_ANSWER}"
+- Jangan mengarang angka, tanggal, atau prosedur yang tidak ada di CONTEXT.
+
+Format: Bahasa Indonesia yang sopan, maksimal 3 kalimat, tanpa markdown."""
 
 # 🔧 TODO: muat knowledge base dan bangun index FAISS saat aplikasi startup
 # (bukan di setiap request), agar lebih efisien. Pertimbangkan menggunakan
@@ -85,6 +103,12 @@ def semantic_search(query: str, top_k: int = 3) -> list[dict]:
         })
     return results
 
+def _build_context(results: list[dict]) -> str:
+    return "\n\n".join(
+        f"[FAQ {r['faq_id']}] {r['question']}\nJawaban: {r['answer']}"
+        for r in results
+    )
+
 async def answer_from_knowledge_base(query: str) -> str:
     """
     Fungsi yang dipanggil router.py ketika intent = 'faq'.
@@ -94,4 +118,25 @@ async def answer_from_knowledge_base(query: str) -> str:
     # TODO: implementasikan alur lengkap: semantic_search -> build prompt
     # (Persona/Task/Context/Format, lihat Assignment 3 Section 6) -> panggil LLM.
     """
-    raise NotImplementedError("Implementasikan answer_from_knowledge_base di sini")
+    # 1) Retrieval (fungsi sync → jalanin di thread terpisah)
+    results = await asyncio.to_thread(semantic_search, query)
+
+    # 2) Lapis 1: buang yang jelas gak relevan
+    if not results or results[0]["score"] < SCORE_THRESHOLD:
+        return FALLBACK_ANSWER
+
+    # 3) Susun prompt
+    user_prompt = f"CONTEXT:\n{_build_context(results)}\n\nPERTANYAAN: {query}"
+
+    # 4) Generation (lapis 2 ada di SYSTEM_PROMPT)
+    response = await asyncio.to_thread(
+        _client.chat,
+        model=LLM_MODEL,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        think="low",
+        options={"temperature": 0},
+    )
+    return response.message.content.strip()
