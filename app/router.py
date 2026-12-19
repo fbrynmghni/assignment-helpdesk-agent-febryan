@@ -7,10 +7,20 @@ Pola ini mengikuti workflow router yang sudah dipelajari di Sesi 12.4:
                                   -> jika butuh aksi -> tool call
 """
 
+import re
+
 from app.rag import answer_from_knowledge_base
 from app.tools import get_ticket_status
 
 # 🔧 TODO: import LLM client di sini (Gemini AI API) untuk melakukan intent detection
+# Keputusan: TIDAK pakai LLM untuk intent detection. Sinyal paling kuat untuk
+# ticket_status adalah format ID tiket (pola pasti), jadi regex + keyword lebih
+# cepat dan konsisten. Pola di bawah dipakai detect_intent dan extract_ticket_id.
+
+# TICKET-0005, ticket 5, tiket-42, Ticket0042 (huruf besar/kecil bebas)
+TICKET_PATTERN = re.compile(r"\b(?:TICKET|TIKET)[-\s]?(\d{1,4})\b", re.IGNORECASE)
+
+TICKET_KEYWORDS = ("status tiket", "cek tiket", "status ticket", "ticket status")
 
 
 async def detect_intent(query: str) -> str:
@@ -31,7 +41,12 @@ async def detect_intent(query: str) -> str:
     #    Jawab hanya dengan satu kata.
     #    Pertanyaan: {query}"
     """
-    raise NotImplementedError("Implementasikan intent detection di sini")
+    text = query.strip().lower()
+    if not text:
+        return "unknown"
+    if TICKET_PATTERN.search(query) or any(k in text for k in TICKET_KEYWORDS):
+        return "ticket_status"
+    return "faq"
 
 
 async def handle_query(query: str) -> dict:
@@ -56,9 +71,13 @@ async def handle_query(query: str) -> dict:
         return {"status": "error", "intent": "unknown", "data": "Maaf, saya tidak memahami permintaan Anda."}
 
 
-def extract_ticket_id(query: str) -> str:
+def extract_ticket_id(query: str) -> str | None:
     """
     # TODO: implementasikan ekstraksi ticket_id dari teks query.
     # Format ticket_id pada mock_tickets.csv adalah 'TICKET-XXXX'.
     """
-    raise NotImplementedError("Implementasikan ekstraksi ticket_id di sini")
+    match = TICKET_PATTERN.search(query)
+    if not match:
+        return None
+    number = int(match.group(1))       # "42" -> 42
+    return f"TICKET-{number:04d}"      # 42 -> "TICKET-0042"

@@ -4,6 +4,7 @@ queries = [
     "berapa jatah cuti tahunan?",
     "lupa password vpn",
     "resep nasi goreng",
+    "berapa gaji direktur",
 ]
 for q in queries:
     print(f"\nQ: {q}")
