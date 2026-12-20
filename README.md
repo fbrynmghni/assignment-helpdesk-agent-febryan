@@ -194,6 +194,7 @@ Dijalankan dengan `python script/run_scenarios.py` pada 19 Desember 2026, terhad
 5. **Container bergantung pada Ollama di host.** Image tidak membawa model; tanpa Ollama di host, hanya cek tiket yang berfungsi.
 6. **Data statis.** Knowledge base dan data tiket dibaca dari CSV saat startup; perubahan data butuh restart.
 7. **Tidak ada riwayat percakapan.** Setiap request berdiri sendiri, jadi pertanyaan lanjutan seperti "kalau yang sakit?" tidak memahami konteks sebelumnya.
+8. **CVE pada base image.** Docker Scout melaporkan 2 Critical + 1 High pada paket `perl` (Debian 13) di base image `python:3.11-slim`, dan belum ada patch upstream ("not fixed"). Aplikasi tidak menggunakan Perl. CVE yang bisa diperbaiki sudah ditangani: pip, setuptools, dan wheel dihapus dari image final karena hanya dibutuhkan saat build (temuan setuptools 70.3.0 ternyata berasal dari SBOM vendored `pip/_vendor/bom.cdx.json`, bukan instalasi aktif). Setelah perubahan ini, 5 skenario uji tetap lulus. Status ditinjau ulang setiap rebuild (`docker build --pull` + `docker scout cves`).
 
 ### Pengembangan berikutnya
 - Router hybrid: regex untuk ID tiket, LLM untuk kalimat ambigu.

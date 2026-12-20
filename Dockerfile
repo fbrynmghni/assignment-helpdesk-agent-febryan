@@ -8,7 +8,10 @@ WORKDIR /app
 # Layer ini di-cache Docker: selama requirements.txt tidak berubah,
 # build berikutnya tidak perlu install ulang library.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip \
+ && pip install --no-cache-dir -r requirements.txt \
+ && pip uninstall -y setuptools wheel \
+ && python -m pip uninstall -y pip
 
 # Copy source code dan data (yang dikecualikan ada di .dockerignore)
 COPY app/ ./app/
